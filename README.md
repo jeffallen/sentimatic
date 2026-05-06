@@ -1,57 +1,98 @@
-# Go Shelley Template
+# 🎭 Sentimatic
 
-This is a starter template for building Go web applications on exe.dev. It demonstrates end-to-end usage including HTTP handlers, authentication, database integration, and deployment.
+A sentiment analysis web app. Type text, get its vibe — powered by an OpenAI-compatible LLM (Qwen3 by default) with a keyword heuristic fallback.
 
-Use this as a foundation to build your own service.
+**Features:**
+- Classify text as positive, negative, neutral, mixed, or profane
+- Profane entries are blurred with click-to-reveal
+- French / English UI (defaults to French, remembers your choice)
+- Sentiment explanations in the selected language
+- View the raw API request/response for each analysis
+- Last 10 entries displayed on the front page with emoji + colored badges
+- SQLite storage with auto-migrations
 
-## Building and Running
+## Screenshot
 
-Build with `make build`, then run `./srv`. The server listens on port 8000 by default.
+Light theme with emoji badges, language toggle, and API debug modal:
 
-## Running as a systemd service
+![Sentimatic](https://sentimatic.exe.xyz:8000/static/screenshot.png)
 
-To run the server as a systemd service:
+## Running
+
+### Prerequisites
+
+- Go 1.22+
+- An OpenAI-compatible API endpoint (optional — falls back to keyword heuristics)
+
+### Build & run
 
 ```bash
-# Install the service file
-sudo cp srv.service /etc/systemd/system/srv.service
-
-# Reload systemd and enable the service
-sudo systemctl daemon-reload
-sudo systemctl enable srv.service
-
-# Start the service
-sudo systemctl start srv
-
-# Check status
-systemctl status srv
-
-# View logs
-journalctl -u srv -f
+make build
+./srv
 ```
 
-To restart after code changes:
+The server listens on port 8000 by default. Override with `--listen :3000`.
+
+### Configuration
+
+Set environment variables (or put them in `~/.env` for systemd):
+
+| Variable | Default | Description |
+|---|---|---|
+| `OPENAI_API_KEY` | *(empty — uses heuristic)* | API key for the inference endpoint |
+| `OPENAI_BASE_URL` | `https://api.openai.com/v1` | Base URL of the OpenAI-compatible API |
+| `OPENAI_MODEL` | `gpt-4o-mini` | Model name to use |
+
+Example `.env`:
+
+```
+OPENAI_API_KEY=sk-...
+OPENAI_BASE_URL=https://your-endpoint.example.com/v1
+OPENAI_MODEL=Qwen/Qwen3.6-27B-fp8
+```
+
+### systemd deployment
+
+```bash
+sudo cp srv.service /etc/systemd/system/srv.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now srv
+```
+
+Restart after changes:
 
 ```bash
 make build
 sudo systemctl restart srv
 ```
 
-## Authorization
-
-exe.dev provides authorization headers and login/logout links
-that this template uses.
-
-When proxied through exed, requests will include `X-ExeDev-UserID` and
-`X-ExeDev-Email` if the user is authenticated via exe.dev.
-
-## Database
-
-This template uses sqlite (`db.sqlite3`). SQL queries are managed with sqlc.
+Logs: `journalctl -u srv -f`
 
 ## Code layout
 
-- `cmd/srv`: main package (binary entrypoint)
-- `srv`: HTTP server logic (handlers)
-- `srv/templates`: Go HTML templates
-- `db`: SQLite open + migrations (001-base.sql)
+```
+cmd/srv/          main package (binary entrypoint)
+srv/
+  server.go       HTTP handlers, routing, page data
+  sentiment.go    LLM API client + heuristic fallback
+  i18n.go         French/English translations
+  templates/      Go HTML templates
+  static/         CSS + JS
+db/
+  db.go           SQLite connection + migration runner
+  migrations/     SQL migration files (001–003)
+  queries/        sqlc query definitions
+  dbgen/          generated Go code (sqlc)
+```
+
+## How sentiment analysis works
+
+**With an API key:** Sends a chat completion request with a system prompt that asks the LLM to return JSON with a sentiment label and explanation in the user's language.
+
+**Without an API key:** Falls back to keyword matching against curated word lists in English and French for positive, negative, and profane terms.
+
+The raw API request and response are stored per entry and viewable via the **API ↔** button (API key is always redacted to `****`).
+
+## License
+
+MIT

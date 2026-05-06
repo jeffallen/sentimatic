@@ -222,7 +222,7 @@ func (s *Server) HandleAnalyze(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sentiment, isProfane, err := AnalyzeSentiment(r.Context(), text, s.BaseURL, s.APIKey, s.Model)
+	sentiment, isProfane, err := AnalyzeSentiment(r.Context(), text, s.BaseURL, s.APIKey, s.Model, l.Code)
 	if err != nil {
 		slog.Warn("analyze sentiment", "error", err)
 		http.Redirect(w, r, "/?error="+strings.ReplaceAll(l.ErrorFailed, " ", "+"), http.StatusSeeOther)

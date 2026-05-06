@@ -39,22 +39,30 @@ type SentimentResult struct {
 	Explanation string `json:"explanation"`
 }
 
-const sentimentSystemPrompt = `You are a sentiment analyzer. Analyze the sentiment of the user's text and respond with ONLY a JSON object in this exact format:
+func sentimentSystemPrompt(langCode string) string {
+	langInstruction := "Write the explanation in English."
+	if langCode == "fr" {
+		langInstruction = "Write the explanation in French."
+	}
+	return fmt.Sprintf(`You are a sentiment analyzer. Analyze the sentiment of the user's text and respond with ONLY a JSON object in this exact format:
 {"sentiment": "positive|negative|neutral|mixed|profane", "explanation": "brief reason"}
 
-Use "profane" if the text contains profanity, vulgar language, or offensive content. Otherwise classify as positive, negative, neutral, or mixed.`
+The sentiment label MUST be one of the English words: positive, negative, neutral, mixed, profane.
+Use "profane" if the text contains profanity, vulgar language, or offensive content. Otherwise classify as positive, negative, neutral, or mixed.
+%s`, langInstruction)
+}
 
 // AnalyzeSentiment classifies the sentiment of text via an OpenAI-compatible API.
 // When no API key is provided it falls back to a keyword-based heuristic.
-func AnalyzeSentiment(ctx context.Context, text, apiURL, apiKey, model string) (sentiment string, isProfane bool, err error) {
+func AnalyzeSentiment(ctx context.Context, text, apiURL, apiKey, model, langCode string) (sentiment string, isProfane bool, err error) {
 	if apiKey == "" {
-		return analyzeWithHeuristic(text)
+		return analyzeWithHeuristic(text, langCode)
 	}
 
 	reqBody := ChatCompletionRequest{
 		Model: model,
 		Messages: []Message{
-			{Role: "system", Content: sentimentSystemPrompt},
+			{Role: "system", Content: sentimentSystemPrompt(langCode)},
 			{Role: "user", Content: text},
 		},
 	}
@@ -76,7 +84,7 @@ func AnalyzeSentiment(ctx context.Context, text, apiURL, apiKey, model string) (
 	resp, err := client.Do(req)
 	if err != nil {
 		// Fallback on network error.
-		return analyzeWithHeuristic(text)
+		return analyzeWithHeuristic(text, langCode)
 	}
 	defer resp.Body.Close()
 
@@ -130,17 +138,49 @@ func AnalyzeSentiment(ctx context.Context, text, apiURL, apiKey, model string) (
 	return sentiment, isProfane, nil
 }
 
+var heuristicExplanations = map[string]map[string]string{
+	"profane": {
+		"en": "contains inappropriate language",
+		"fr": "contient du langage inappropri\u00e9",
+	},
+	"positive": {
+		"en": "detected upbeat language",
+		"fr": "langage positif d\u00e9tect\u00e9",
+	},
+	"negative": {
+		"en": "detected downbeat language",
+		"fr": "langage n\u00e9gatif d\u00e9tect\u00e9",
+	},
+	"mixed": {
+		"en": "contains both positive and negative signals",
+		"fr": "contient des signaux positifs et n\u00e9gatifs",
+	},
+	"neutral": {
+		"en": "no strong sentiment detected",
+		"fr": "aucun sentiment fort d\u00e9tect\u00e9",
+	},
+}
+
+func heuristicResult(label, langCode string) string {
+	expl := heuristicExplanations[label]["en"]
+	if e, ok := heuristicExplanations[label][langCode]; ok {
+		expl = e
+	}
+	return label + ": " + expl
+}
+
 // analyzeWithHeuristic performs simple keyword-based sentiment analysis.
-func analyzeWithHeuristic(text string) (string, bool, error) {
+func analyzeWithHeuristic(text, langCode string) (string, bool, error) {
 	lower := strings.ToLower(text)
 
 	profaneWords := []string{
 		"fuck", "shit", "damn", "ass", "bitch", "bastard", "crap",
 		"piss", "dick", "cock", "pussy", "slut", "whore", "fag",
+		"merde", "putain", "bordel", "connard", "salaud", "enculer",
 	}
 	for _, w := range profaneWords {
 		if strings.Contains(lower, w) {
-			return "profane", true, nil
+			return heuristicResult("profane", langCode), true, nil
 		}
 	}
 
@@ -148,11 +188,15 @@ func analyzeWithHeuristic(text string) (string, bool, error) {
 		"happy", "great", "love", "excellent", "amazing", "wonderful",
 		"fantastic", "good", "awesome", "perfect", "joy", "beautiful",
 		"best", "brilliant", "delighted", "excited", "pleased",
+		"heureux", "super", "magnifique", "formidable", "parfait",
+		"adore", "aime", "content", "g\u00e9nial", "merveilleux", "bravo",
 	}
 	negativeWords := []string{
 		"sad", "hate", "terrible", "awful", "horrible", "bad",
 		"worst", "angry", "disappointed", "upset", "annoyed", "frustrated",
 		"depressed", "miserable", "poor", "useless", "failure",
+		"triste", "d\u00e9teste", "affreux", "nul", "horrible", "mauvais",
+		"d\u00e9\u00e7u", "\u00e9nerv\u00e9", "furieux", "mis\u00e9rable", "ennuyeux",
 	}
 
 	var pos, neg int
@@ -169,12 +213,12 @@ func analyzeWithHeuristic(text string) (string, bool, error) {
 
 	switch {
 	case pos > 0 && neg > 0:
-		return "mixed", false, nil
+		return heuristicResult("mixed", langCode), false, nil
 	case pos > 0:
-		return "positive", false, nil
+		return heuristicResult("positive", langCode), false, nil
 	case neg > 0:
-		return "negative", false, nil
+		return heuristicResult("negative", langCode), false, nil
 	default:
-		return "neutral", false, nil
+		return heuristicResult("neutral", langCode), false, nil
 	}
 }

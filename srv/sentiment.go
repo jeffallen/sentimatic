@@ -69,18 +69,7 @@ func prettyJSON(data []byte) string {
 }
 
 // AnalyzeSentiment classifies the sentiment of text via an OpenAI-compatible API.
-// When no API key is provided it falls back to a keyword-based heuristic.
 func AnalyzeSentiment(ctx context.Context, text, apiURL, apiKey, model, langCode string) (AnalysisResult, error) {
-	if apiKey == "" {
-		sentiment, isProfane, err := analyzeWithHeuristic(text, langCode)
-		return AnalysisResult{
-			Sentiment:   sentiment,
-			IsProfane:   isProfane,
-			APIRequest:  "(heuristic — no API call)",
-			APIResponse: "(heuristic — no API call)",
-		}, err
-	}
-
 	reqBody := ChatCompletionRequest{
 		Model: model,
 		Messages: []Message{
@@ -108,14 +97,8 @@ func AnalyzeSentiment(ctx context.Context, text, apiURL, apiKey, model, langCode
 	client := &http.Client{Timeout: 30 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
-		// Fallback on network error.
-		sentiment, isProfane, hErr := analyzeWithHeuristic(text, langCode)
-		return AnalysisResult{
-			Sentiment:   sentiment,
-			IsProfane:   isProfane,
-			APIRequest:  debugReq,
-			APIResponse: fmt.Sprintf("(network error: %v — used heuristic fallback)", err),
-		}, hErr
+		return AnalysisResult{APIRequest: debugReq, APIResponse: fmt.Sprintf("(network error: %v)", err)},
+			fmt.Errorf("API request: %w", err)
 	}
 	defer resp.Body.Close()
 
@@ -177,87 +160,3 @@ func AnalyzeSentiment(ctx context.Context, text, apiURL, apiKey, model, langCode
 	return AnalysisResult{Sentiment: sentiment, IsProfane: isProfane, APIRequest: debugReq, APIResponse: debugResp}, nil
 }
 
-var heuristicExplanations = map[string]map[string]string{
-	"profane": {
-		"en": "contains inappropriate language",
-		"fr": "contient du langage inappropri\u00e9",
-	},
-	"positive": {
-		"en": "detected upbeat language",
-		"fr": "langage positif d\u00e9tect\u00e9",
-	},
-	"negative": {
-		"en": "detected downbeat language",
-		"fr": "langage n\u00e9gatif d\u00e9tect\u00e9",
-	},
-	"mixed": {
-		"en": "contains both positive and negative signals",
-		"fr": "contient des signaux positifs et n\u00e9gatifs",
-	},
-	"neutral": {
-		"en": "no strong sentiment detected",
-		"fr": "aucun sentiment fort d\u00e9tect\u00e9",
-	},
-}
-
-func heuristicResult(label, langCode string) string {
-	expl := heuristicExplanations[label]["en"]
-	if e, ok := heuristicExplanations[label][langCode]; ok {
-		expl = e
-	}
-	return label + ": " + expl
-}
-
-// analyzeWithHeuristic performs simple keyword-based sentiment analysis.
-func analyzeWithHeuristic(text, langCode string) (string, bool, error) {
-	lower := strings.ToLower(text)
-
-	profaneWords := []string{
-		"fuck", "shit", "damn", "ass", "bitch", "bastard", "crap",
-		"piss", "dick", "cock", "pussy", "slut", "whore", "fag",
-		"merde", "putain", "bordel", "connard", "salaud", "enculer",
-	}
-	for _, w := range profaneWords {
-		if strings.Contains(lower, w) {
-			return heuristicResult("profane", langCode), true, nil
-		}
-	}
-
-	positiveWords := []string{
-		"happy", "great", "love", "excellent", "amazing", "wonderful",
-		"fantastic", "good", "awesome", "perfect", "joy", "beautiful",
-		"best", "brilliant", "delighted", "excited", "pleased",
-		"heureux", "super", "magnifique", "formidable", "parfait",
-		"adore", "aime", "content", "g\u00e9nial", "merveilleux", "bravo",
-	}
-	negativeWords := []string{
-		"sad", "hate", "terrible", "awful", "horrible", "bad",
-		"worst", "angry", "disappointed", "upset", "annoyed", "frustrated",
-		"depressed", "miserable", "poor", "useless", "failure",
-		"triste", "d\u00e9teste", "affreux", "nul", "horrible", "mauvais",
-		"d\u00e9\u00e7u", "\u00e9nerv\u00e9", "furieux", "mis\u00e9rable", "ennuyeux",
-	}
-
-	var pos, neg int
-	for _, w := range positiveWords {
-		if strings.Contains(lower, w) {
-			pos++
-		}
-	}
-	for _, w := range negativeWords {
-		if strings.Contains(lower, w) {
-			neg++
-		}
-	}
-
-	switch {
-	case pos > 0 && neg > 0:
-		return heuristicResult("mixed", langCode), false, nil
-	case pos > 0:
-		return heuristicResult("positive", langCode), false, nil
-	case neg > 0:
-		return heuristicResult("negative", langCode), false, nil
-	default:
-		return heuristicResult("neutral", langCode), false, nil
-	}
-}

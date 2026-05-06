@@ -72,10 +72,9 @@ func New(dbPath, hostname string) (*Server, error) {
 	}
 
 	if apiKey == "" {
-		slog.Warn("OPENAI_API_KEY not set \u2014 using local heuristic fallback")
-	} else {
-		slog.Info("using OpenAI-compatible API", "base_url", baseURL, "model", model)
+		return nil, fmt.Errorf("OPENAI_API_KEY is required")
 	}
+	slog.Info("using OpenAI-compatible API", "base_url", baseURL, "model", model)
 
 	tmpl, err := template.ParseFS(templatesFS, "templates/*.html")
 	if err != nil {

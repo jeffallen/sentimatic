@@ -1,6 +1,6 @@
 # 🎭 Sentimatic
 
-A sentiment analysis web app. Type text, get its vibe — powered by an OpenAI-compatible LLM (Qwen3 by default) with a keyword heuristic fallback.
+A sentiment analysis web app. Type text, get its vibe — powered by an OpenAI-compatible LLM.
 
 **Features:**
 - Classify text as positive, negative, neutral, mixed, or profane
@@ -22,7 +22,7 @@ Light theme with emoji badges, language toggle, and API debug modal:
 ### Prerequisites
 
 - Go 1.22+
-- An OpenAI-compatible API endpoint (optional — falls back to keyword heuristics)
+- An OpenAI-compatible API endpoint with an API key (required)
 
 ### Build & run
 
@@ -39,7 +39,7 @@ Set environment variables (or put them in `~/.env` for systemd):
 
 | Variable | Default | Description |
 |---|---|---|
-| `OPENAI_API_KEY` | *(empty — uses heuristic)* | API key for the inference endpoint |
+| `OPENAI_API_KEY` | *(required)* | API key for the inference endpoint |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | Base URL of the OpenAI-compatible API |
 | `OPENAI_MODEL` | `gpt-4o-mini` | Model name to use |
 
@@ -87,9 +87,7 @@ db/
 
 ## How sentiment analysis works
 
-**With an API key:** Sends a chat completion request with a system prompt that asks the LLM to return JSON with a sentiment label and explanation in the user's language.
-
-**Without an API key:** Falls back to keyword matching against curated word lists in English and French for positive, negative, and profane terms.
+Sends a chat completion request to an OpenAI-compatible endpoint with a system prompt that asks the LLM to return JSON with a sentiment label and explanation in the user's language. An API key is required — the server will not start without one.
 
 The raw API request and response are stored per entry and viewable via the **API ↔** button (API key is always redacted to `****`).
 

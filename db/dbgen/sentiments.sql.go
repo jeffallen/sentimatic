@@ -10,16 +10,37 @@ import (
 	"time"
 )
 
+const getSentiment = `-- name: GetSentiment :one
+SELECT id, input_text, sentiment, is_profane, created_at, api_request, api_response FROM sentiments WHERE id = ?
+`
+
+func (q *Queries) GetSentiment(ctx context.Context, id int64) (Sentiment, error) {
+	row := q.db.QueryRowContext(ctx, getSentiment, id)
+	var i Sentiment
+	err := row.Scan(
+		&i.ID,
+		&i.InputText,
+		&i.Sentiment,
+		&i.IsProfane,
+		&i.CreatedAt,
+		&i.ApiRequest,
+		&i.ApiResponse,
+	)
+	return i, err
+}
+
 const insertSentiment = `-- name: InsertSentiment :one
-INSERT INTO sentiments (input_text, sentiment, is_profane, created_at)
-VALUES (?, ?, ?, ?) RETURNING id, input_text, sentiment, is_profane, created_at
+INSERT INTO sentiments (input_text, sentiment, is_profane, api_request, api_response, created_at)
+VALUES (?, ?, ?, ?, ?, ?) RETURNING id, input_text, sentiment, is_profane, created_at, api_request, api_response
 `
 
 type InsertSentimentParams struct {
-	InputText string    `json:"input_text"`
-	Sentiment string    `json:"sentiment"`
-	IsProfane int64     `json:"is_profane"`
-	CreatedAt time.Time `json:"created_at"`
+	InputText   string    `json:"input_text"`
+	Sentiment   string    `json:"sentiment"`
+	IsProfane   int64     `json:"is_profane"`
+	ApiRequest  string    `json:"api_request"`
+	ApiResponse string    `json:"api_response"`
+	CreatedAt   time.Time `json:"created_at"`
 }
 
 func (q *Queries) InsertSentiment(ctx context.Context, arg InsertSentimentParams) (Sentiment, error) {
@@ -27,6 +48,8 @@ func (q *Queries) InsertSentiment(ctx context.Context, arg InsertSentimentParams
 		arg.InputText,
 		arg.Sentiment,
 		arg.IsProfane,
+		arg.ApiRequest,
+		arg.ApiResponse,
 		arg.CreatedAt,
 	)
 	var i Sentiment
@@ -36,12 +59,14 @@ func (q *Queries) InsertSentiment(ctx context.Context, arg InsertSentimentParams
 		&i.Sentiment,
 		&i.IsProfane,
 		&i.CreatedAt,
+		&i.ApiRequest,
+		&i.ApiResponse,
 	)
 	return i, err
 }
 
 const recentSentiments = `-- name: RecentSentiments :many
-SELECT id, input_text, sentiment, is_profane, created_at FROM sentiments ORDER BY created_at DESC LIMIT 10
+SELECT id, input_text, sentiment, is_profane, created_at, api_request, api_response FROM sentiments ORDER BY created_at DESC LIMIT 10
 `
 
 func (q *Queries) RecentSentiments(ctx context.Context) ([]Sentiment, error) {
@@ -59,6 +84,8 @@ func (q *Queries) RecentSentiments(ctx context.Context) ([]Sentiment, error) {
 			&i.Sentiment,
 			&i.IsProfane,
 			&i.CreatedAt,
+			&i.ApiRequest,
+			&i.ApiResponse,
 		); err != nil {
 			return nil, err
 		}

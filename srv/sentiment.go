@@ -52,11 +52,33 @@ Use "profane" if the text contains profanity, vulgar language, or offensive cont
 %s`, langInstruction)
 }
 
+// AnalysisResult holds the sentiment result plus raw API debug info.
+type AnalysisResult struct {
+	Sentiment   string
+	IsProfane   bool
+	APIRequest  string // pretty-printed JSON (key redacted)
+	APIResponse string // raw JSON response body
+}
+
+func prettyJSON(data []byte) string {
+	var buf bytes.Buffer
+	if err := json.Indent(&buf, data, "", "  "); err != nil {
+		return string(data)
+	}
+	return buf.String()
+}
+
 // AnalyzeSentiment classifies the sentiment of text via an OpenAI-compatible API.
 // When no API key is provided it falls back to a keyword-based heuristic.
-func AnalyzeSentiment(ctx context.Context, text, apiURL, apiKey, model, langCode string) (sentiment string, isProfane bool, err error) {
+func AnalyzeSentiment(ctx context.Context, text, apiURL, apiKey, model, langCode string) (AnalysisResult, error) {
 	if apiKey == "" {
-		return analyzeWithHeuristic(text, langCode)
+		sentiment, isProfane, err := analyzeWithHeuristic(text, langCode)
+		return AnalysisResult{
+			Sentiment:   sentiment,
+			IsProfane:   isProfane,
+			APIRequest:  "(heuristic — no API call)",
+			APIResponse: "(heuristic — no API call)",
+		}, err
 	}
 
 	reqBody := ChatCompletionRequest{
@@ -69,13 +91,16 @@ func AnalyzeSentiment(ctx context.Context, text, apiURL, apiKey, model, langCode
 
 	jsonData, err := json.Marshal(reqBody)
 	if err != nil {
-		return "", false, fmt.Errorf("marshal request: %w", err)
+		return AnalysisResult{}, fmt.Errorf("marshal request: %w", err)
 	}
 
+	// Build the debug request: include endpoint + headers + body, but redact the key.
 	endpoint := strings.TrimRight(apiURL, "/") + "/chat/completions"
+	debugReq := fmt.Sprintf("POST %s\nAuthorization: Bearer ****\nContent-Type: application/json\n\n%s", endpoint, prettyJSON(jsonData))
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewBuffer(jsonData))
 	if err != nil {
-		return "", false, fmt.Errorf("create request: %w", err)
+		return AnalysisResult{}, fmt.Errorf("create request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+apiKey)
@@ -84,21 +109,32 @@ func AnalyzeSentiment(ctx context.Context, text, apiURL, apiKey, model, langCode
 	resp, err := client.Do(req)
 	if err != nil {
 		// Fallback on network error.
-		return analyzeWithHeuristic(text, langCode)
+		sentiment, isProfane, hErr := analyzeWithHeuristic(text, langCode)
+		return AnalysisResult{
+			Sentiment:   sentiment,
+			IsProfane:   isProfane,
+			APIRequest:  debugReq,
+			APIResponse: fmt.Sprintf("(network error: %v — used heuristic fallback)", err),
+		}, hErr
 	}
 	defer resp.Body.Close()
 
+	respBody, _ := io.ReadAll(resp.Body)
+	debugResp := fmt.Sprintf("HTTP %d\n\n%s", resp.StatusCode, prettyJSON(respBody))
+
 	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		return "", false, fmt.Errorf("API status %d: %s", resp.StatusCode, string(body))
+		return AnalysisResult{APIRequest: debugReq, APIResponse: debugResp},
+			fmt.Errorf("API status %d: %s", resp.StatusCode, string(respBody))
 	}
 
 	var completionResp ChatCompletionResponse
-	if err := json.NewDecoder(resp.Body).Decode(&completionResp); err != nil {
-		return "", false, fmt.Errorf("decode response: %w", err)
+	if err := json.Unmarshal(respBody, &completionResp); err != nil {
+		return AnalysisResult{APIRequest: debugReq, APIResponse: debugResp},
+			fmt.Errorf("decode response: %w", err)
 	}
 	if len(completionResp.Choices) == 0 {
-		return "", false, fmt.Errorf("no choices in response")
+		return AnalysisResult{APIRequest: debugReq, APIResponse: debugResp},
+			fmt.Errorf("no choices in response")
 	}
 
 	content := strings.TrimSpace(completionResp.Choices[0].Message.Content)
@@ -116,26 +152,29 @@ func AnalyzeSentiment(ctx context.Context, text, apiURL, apiKey, model, langCode
 	if err := json.Unmarshal([]byte(content), &result); err != nil {
 		// Best-effort extraction when the model doesn't return valid JSON.
 		lower := strings.ToLower(content)
+		var sentiment string
+		var isProfane bool
 		switch {
 		case strings.Contains(lower, "profane"):
-			return "profane", true, nil
+			sentiment, isProfane = "profane", true
 		case strings.Contains(lower, "positive"):
-			return "positive", false, nil
+			sentiment = "positive"
 		case strings.Contains(lower, "negative"):
-			return "negative", false, nil
+			sentiment = "negative"
 		case strings.Contains(lower, "mixed"):
-			return "mixed", false, nil
+			sentiment = "mixed"
 		default:
-			return "neutral", false, nil
+			sentiment = "neutral"
 		}
+		return AnalysisResult{Sentiment: sentiment, IsProfane: isProfane, APIRequest: debugReq, APIResponse: debugResp}, nil
 	}
 
-	sentiment = strings.ToLower(result.Sentiment)
-	isProfane = sentiment == "profane"
+	sentiment := strings.ToLower(result.Sentiment)
+	isProfane := sentiment == "profane"
 	if result.Explanation != "" {
 		sentiment = sentiment + ": " + result.Explanation
 	}
-	return sentiment, isProfane, nil
+	return AnalysisResult{Sentiment: sentiment, IsProfane: isProfane, APIRequest: debugReq, APIResponse: debugResp}, nil
 }
 
 var heuristicExplanations = map[string]map[string]string{

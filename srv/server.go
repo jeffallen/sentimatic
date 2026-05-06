@@ -3,6 +3,7 @@ package srv
 import (
 	"database/sql"
 	"embed"
+	"encoding/json"
 	"fmt"
 	"html/template"
 	"log/slog"
@@ -32,6 +33,7 @@ type Server struct {
 }
 
 type entryView struct {
+	ID             int64
 	Text           string
 	Sentiment      string
 	SentimentLabel string
@@ -39,6 +41,7 @@ type entryView struct {
 	TimeAgo        string
 	BadgeClass     string
 	Emoji          string
+	HasDebug       bool
 }
 
 type pageData struct {
@@ -159,6 +162,7 @@ func (s *Server) HandleRoot(w http.ResponseWriter, r *http.Request) {
 		}
 
 		entries = append(entries, entryView{
+			ID:             sent.ID,
 			Text:           sent.InputText,
 			Sentiment:      sent.Sentiment,
 			SentimentLabel: localSentimentLabel(l, badge),
@@ -166,6 +170,7 @@ func (s *Server) HandleRoot(w http.ResponseWriter, r *http.Request) {
 			TimeAgo:        ta,
 			BadgeClass:     badge,
 			Emoji:          emoji,
+			HasDebug:       sent.ApiRequest != "",
 		})
 	}
 
@@ -222,7 +227,7 @@ func (s *Server) HandleAnalyze(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sentiment, isProfane, err := AnalyzeSentiment(r.Context(), text, s.BaseURL, s.APIKey, s.Model, l.Code)
+	result, err := AnalyzeSentiment(r.Context(), text, s.BaseURL, s.APIKey, s.Model, l.Code)
 	if err != nil {
 		slog.Warn("analyze sentiment", "error", err)
 		http.Redirect(w, r, "/?error="+strings.ReplaceAll(l.ErrorFailed, " ", "+"), http.StatusSeeOther)
@@ -230,15 +235,17 @@ func (s *Server) HandleAnalyze(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var profaneInt int64
-	if isProfane {
+	if result.IsProfane {
 		profaneInt = 1
 	}
 
 	_, err = s.Queries.InsertSentiment(r.Context(), dbgen.InsertSentimentParams{
-		InputText: text,
-		Sentiment: sentiment,
-		IsProfane: profaneInt,
-		CreatedAt: time.Now(),
+		InputText:   text,
+		Sentiment:   result.Sentiment,
+		IsProfane:   profaneInt,
+		ApiRequest:  result.APIRequest,
+		ApiResponse: result.APIResponse,
+		CreatedAt:   time.Now(),
 	})
 	if err != nil {
 		slog.Warn("insert sentiment", "error", err)
@@ -247,11 +254,34 @@ func (s *Server) HandleAnalyze(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
+func (s *Server) HandleAPIDebug(w http.ResponseWriter, r *http.Request) {
+	idStr := r.URL.Query().Get("id")
+	var id int64
+	fmt.Sscanf(idStr, "%d", &id)
+	if id == 0 {
+		http.Error(w, "missing id", http.StatusBadRequest)
+		return
+	}
+
+	sent, err := s.Queries.GetSentiment(r.Context(), id)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]string{
+		"request":  sent.ApiRequest,
+		"response": sent.ApiResponse,
+	})
+}
+
 func (s *Server) Serve(addr string) error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", s.HandleRoot)
 	mux.HandleFunc("/analyze", s.HandleAnalyze)
 	mux.HandleFunc("/set-lang", s.HandleSetLang)
+	mux.HandleFunc("/api-debug", s.HandleAPIDebug)
 	mux.Handle("/static/", http.FileServer(http.FS(staticFS)))
 	slog.Info("starting server", "addr", addr)
 	return http.ListenAndServe(addr, mux)

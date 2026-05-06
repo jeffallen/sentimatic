@@ -38,7 +38,12 @@
           {{if .IsProfane}}
           <button class="reveal-btn" data-show="{{$.Lang.ClickReveal}}" data-hide="{{$.Lang.Hide}}">{{$.Lang.ClickReveal}}</button>
           {{end}}
-          <p class="entry-sentiment">{{.Sentiment}}</p>
+          <div class="entry-footer">
+            <p class="entry-sentiment">{{.Sentiment}}</p>
+            {{if .HasDebug}}
+            <button class="debug-btn" data-id="{{.ID}}">API ↔</button>
+            {{end}}
+          </div>
         </article>
         {{end}}
       </div>
@@ -49,6 +54,25 @@
     </section>
     {{end}}
   </main>
+
+  <div class="modal-overlay" id="debugModal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>API Request / Response</h3>
+        <button class="modal-close" id="debugClose">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="debug-section">
+          <h4>Request</h4>
+          <pre id="debugRequest"></pre>
+        </div>
+        <div class="debug-section">
+          <h4>Response</h4>
+          <pre id="debugResponse"></pre>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <script src="/static/script.js"></script>
 </body>

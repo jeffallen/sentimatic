@@ -19,4 +19,39 @@ document.addEventListener('DOMContentLoaded', () => {
       btn.textContent = showing ? btn.dataset.hide : btn.dataset.show;
     });
   });
+
+  // API debug modal
+  const modal = document.getElementById('debugModal');
+  const reqPre = document.getElementById('debugRequest');
+  const resPre = document.getElementById('debugResponse');
+  const closeBtn = document.getElementById('debugClose');
+
+  if (modal && closeBtn) {
+    closeBtn.addEventListener('click', () => modal.classList.remove('active'));
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) modal.classList.remove('active');
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') modal.classList.remove('active');
+    });
+  }
+
+  document.querySelectorAll('.debug-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.id;
+      reqPre.textContent = 'Loading...';
+      resPre.textContent = 'Loading...';
+      modal.classList.add('active');
+
+      try {
+        const resp = await fetch('/api-debug?id=' + id);
+        const data = await resp.json();
+        reqPre.textContent = data.request || '(empty)';
+        resPre.textContent = data.response || '(empty)';
+      } catch (err) {
+        reqPre.textContent = 'Error loading data';
+        resPre.textContent = err.message;
+      }
+    });
+  });
 });

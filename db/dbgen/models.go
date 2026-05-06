@@ -15,11 +15,13 @@ type Migration struct {
 }
 
 type Sentiment struct {
-	ID        int64     `json:"id"`
-	InputText string    `json:"input_text"`
-	Sentiment string    `json:"sentiment"`
-	IsProfane int64     `json:"is_profane"`
-	CreatedAt time.Time `json:"created_at"`
+	ID          int64     `json:"id"`
+	InputText   string    `json:"input_text"`
+	Sentiment   string    `json:"sentiment"`
+	IsProfane   int64     `json:"is_profane"`
+	CreatedAt   time.Time `json:"created_at"`
+	ApiRequest  string    `json:"api_request"`
+	ApiResponse string    `json:"api_response"`
 }
 
 type Visitor struct {

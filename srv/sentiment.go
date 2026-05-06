@@ -94,6 +94,10 @@ func AnalyzeSentiment(ctx context.Context, text, apiURL, apiKey, model string) (
 	}
 
 	content := strings.TrimSpace(completionResp.Choices[0].Message.Content)
+	// Strip <think>...</think> blocks (Qwen3, DeepSeek and similar reasoning models).
+	if idx := strings.Index(content, "</think>"); idx >= 0 {
+		content = strings.TrimSpace(content[idx+len("</think>"):])
+	}
 	// Strip markdown code fences if present.
 	content = strings.TrimPrefix(content, "```json")
 	content = strings.TrimPrefix(content, "```")
@@ -120,6 +124,9 @@ func AnalyzeSentiment(ctx context.Context, text, apiURL, apiKey, model string) (
 
 	sentiment = strings.ToLower(result.Sentiment)
 	isProfane = sentiment == "profane"
+	if result.Explanation != "" {
+		sentiment = sentiment + ": " + result.Explanation
+	}
 	return sentiment, isProfane, nil
 }
 

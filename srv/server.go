@@ -21,7 +21,6 @@ var templatesFS embed.FS
 //go:embed static/*
 var staticFS embed.FS
 
-// Server holds application state.
 type Server struct {
 	DB        *sql.DB
 	Queries   *dbgen.Queries
@@ -32,21 +31,24 @@ type Server struct {
 	templates *template.Template
 }
 
+type entryView struct {
+	Text           string
+	Sentiment      string
+	SentimentLabel string
+	IsProfane      bool
+	TimeAgo        string
+	BadgeClass     string
+	Emoji          string
+}
+
 type pageData struct {
 	Hostname string
-	Entries  []dbgen.Sentiment
+	Entries  []entryView
+	Error    string
+	Lang     Lang
+	OtherLang string
 }
 
-// mainDomainFromHost extracts the main domain from a hostname.
-func mainDomainFromHost(host string) string {
-	parts := strings.SplitN(host, ".", 2)
-	if len(parts) == 2 {
-		return parts[1]
-	}
-	return host
-}
-
-// New creates a new Server instance, opening the database and running migrations.
 func New(dbPath, hostname string) (*Server, error) {
 	sqlDB, err := db.Open(dbPath)
 	if err != nil {
@@ -67,7 +69,7 @@ func New(dbPath, hostname string) (*Server, error) {
 	}
 
 	if apiKey == "" {
-		slog.Warn("OPENAI_API_KEY not set — using local heuristic fallback")
+		slog.Warn("OPENAI_API_KEY not set \u2014 using local heuristic fallback")
 	} else {
 		slog.Info("using OpenAI-compatible API", "base_url", baseURL, "model", model)
 	}
@@ -88,55 +90,143 @@ func New(dbPath, hostname string) (*Server, error) {
 	}, nil
 }
 
-// HandleRoot renders the front page with recent sentiment entries.
+func langFromRequest(r *http.Request) string {
+	if c, err := r.Cookie("lang"); err == nil {
+		if c.Value == "en" || c.Value == "fr" {
+			return c.Value
+		}
+	}
+	return "fr" // default
+}
+
 func (s *Server) HandleRoot(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/" {
 		http.NotFound(w, r)
 		return
 	}
 
-	entries, err := s.Queries.RecentSentiments(r.Context())
+	l := getLang(langFromRequest(r))
+
+	recent, err := s.Queries.RecentSentiments(r.Context())
 	if err != nil {
 		slog.Warn("fetch recent sentiments", "error", err)
-		entries = []dbgen.Sentiment{}
+		recent = []dbgen.Sentiment{}
+	}
+
+	entries := make([]entryView, 0, len(recent))
+	for _, sent := range recent {
+		// Extract the label (the part before ":") for badge classification
+		labelPart := strings.ToLower(sent.Sentiment)
+		if idx := strings.Index(labelPart, ":"); idx > 0 {
+			labelPart = strings.TrimSpace(labelPart[:idx])
+		}
+
+		badge := "neutral"
+		switch {
+		case strings.HasPrefix(labelPart, "positive"):
+			badge = "positive"
+		case strings.HasPrefix(labelPart, "negative"):
+			badge = "negative"
+		case strings.HasPrefix(labelPart, "mixed"):
+			badge = "mixed"
+		case strings.HasPrefix(labelPart, "profane"):
+			badge = "profane"
+		}
+
+		d := time.Since(sent.CreatedAt)
+		var ta string
+		switch {
+		case d < time.Minute:
+			ta = l.JustNow
+		case d < time.Hour:
+			ta = localTimeAgo(l, d.Minutes(), "min")
+		case d < 24*time.Hour:
+			ta = localTimeAgo(l, d.Hours(), "hour")
+		default:
+			ta = localTimeAgo(l, d.Hours()/24, "day")
+		}
+
+		emoji := "😐"
+		switch badge {
+		case "positive":
+			emoji = "😊"
+		case "negative":
+			emoji = "😞"
+		case "mixed":
+			emoji = "🤔"
+		case "profane":
+			emoji = "🤬"
+		}
+
+		entries = append(entries, entryView{
+			Text:           sent.InputText,
+			Sentiment:      sent.Sentiment,
+			SentimentLabel: localSentimentLabel(l, badge),
+			IsProfane:      sent.IsProfane != 0,
+			TimeAgo:        ta,
+			BadgeClass:     badge,
+			Emoji:          emoji,
+		})
+	}
+
+	otherLang := "en"
+	if l.Code == "en" {
+		otherLang = "fr"
 	}
 
 	data := pageData{
-		Hostname: s.Hostname,
-		Entries:  entries,
+		Hostname:  s.Hostname,
+		Entries:   entries,
+		Error:     r.URL.Query().Get("error"),
+		Lang:      l,
+		OtherLang: strings.ToUpper(otherLang),
 	}
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := s.templates.ExecuteTemplate(w, "welcome.html", data); err != nil {
 		slog.Warn("render template", "error", err)
-		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		http.Error(w, "Internal Server Error", 500)
 	}
 }
 
-// HandleAnalyze receives text via POST, analyses its sentiment, stores it,
-// and redirects back to the front page.
+func (s *Server) HandleSetLang(w http.ResponseWriter, r *http.Request) {
+	lang := r.URL.Query().Get("lang")
+	if lang != "en" && lang != "fr" {
+		lang = "fr"
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     "lang",
+		Value:    lang,
+		Path:     "/",
+		MaxAge:   365 * 24 * 3600,
+		SameSite: http.SameSiteLaxMode,
+	})
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
 func (s *Server) HandleAnalyze(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
-	if err := r.ParseForm(); err != nil {
-		http.Error(w, "Bad request", http.StatusBadRequest)
-		return
-	}
+	l := getLang(langFromRequest(r))
 
 	text := strings.TrimSpace(r.FormValue("text"))
 	if text == "" {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
+		http.Redirect(w, r, "/?error="+strings.ReplaceAll(l.ErrorEmpty, " ", "+"), http.StatusSeeOther)
+		return
+	}
+	if len(text) > 2000 {
+		http.Redirect(w, r, "/?error="+strings.ReplaceAll(l.ErrorTooLong, " ", "+"), http.StatusSeeOther)
 		return
 	}
 
 	sentiment, isProfane, err := AnalyzeSentiment(r.Context(), text, s.BaseURL, s.APIKey, s.Model)
 	if err != nil {
 		slog.Warn("analyze sentiment", "error", err)
-		sentiment = "error"
-		isProfane = false
+		http.Redirect(w, r, "/?error="+strings.ReplaceAll(l.ErrorFailed, " ", "+"), http.StatusSeeOther)
+		return
 	}
 
 	var profaneInt int64
@@ -157,16 +247,13 @@ func (s *Server) HandleAnalyze(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
-// Serve starts the HTTP server on the given address.
 func (s *Server) Serve(addr string) error {
 	mux := http.NewServeMux()
-
 	mux.HandleFunc("/", s.HandleRoot)
 	mux.HandleFunc("/analyze", s.HandleAnalyze)
-
-	// Static files embedded under "static/" prefix.
+	mux.HandleFunc("/set-lang", s.HandleSetLang)
 	mux.Handle("/static/", http.FileServer(http.FS(staticFS)))
-
 	slog.Info("starting server", "addr", addr)
 	return http.ListenAndServe(addr, mux)
 }
+

@@ -68,6 +68,57 @@ sudo systemctl restart srv
 
 Logs: `journalctl -u srv -f`
 
+### Docker deployment
+
+Prebuilt images are published to the GitHub Container Registry by the
+[build workflow](.github/workflows/docker.yml) on every push to `main`:
+
+```
+ghcr.io/jeffallen/sentimatic:latest
+```
+
+Pull and run it (the app needs an API key, and stores its SQLite DB at
+`/app/db.sqlite3` inside the container — mount a volume to persist it):
+
+```bash
+docker run -d --name sentimatic \
+  -p 8000:8000 \
+  -e OPENAI_API_KEY=sk-... \
+  -e OPENAI_BASE_URL=https://your-endpoint.example.com/v1 \
+  -e OPENAI_MODEL=gpt-4o-mini \
+  -v sentimatic-data:/app \
+  ghcr.io/jeffallen/sentimatic:latest
+```
+
+Or with an env file:
+
+```bash
+docker run -d --name sentimatic -p 8000:8000 \
+  --env-file .env -v sentimatic-data:/app \
+  ghcr.io/jeffallen/sentimatic:latest
+```
+
+The container listens on port 8000. Override the listen address by appending
+flags, e.g. `... ghcr.io/jeffallen/sentimatic:latest -listen :3000`.
+
+Specific versions are also tagged by branch name and commit SHA (e.g.
+`ghcr.io/jeffallen/sentimatic:main` or `:sha-<shortsha>`).
+
+If the image (or your repository) is private, authenticate first with a
+[personal access token](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)
+that has `read:packages`:
+
+```bash
+echo $GITHUB_TOKEN | docker login ghcr.io -u <your-github-username> --password-stdin
+```
+
+### Build the image locally
+
+```bash
+docker build -t sentimatic .
+docker run -d -p 8000:8000 -e OPENAI_API_KEY=sk-... sentimatic
+```
+
 ## Code layout
 
 ```

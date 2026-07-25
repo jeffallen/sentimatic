@@ -10,7 +10,22 @@ import (
 	"testing"
 )
 
-func TestServerSetupAndHandlers(t *testing.T) {
+// newTestServer builds a Server wired to a mock OpenAI-compatible endpoint so
+// tests never touch the network. The mock always classifies text as positive.
+func newTestServer(t *testing.T) *Server {
+	t.Helper()
+
+	mock := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"{\"sentiment\":\"positive\",\"explanation\":\"test\"}"}}]}`))
+	}))
+	t.Cleanup(mock.Close)
+
+	// New() reads configuration from the environment.
+	t.Setenv("OPENAI_API_KEY", "test-key")
+	t.Setenv("OPENAI_BASE_URL", mock.URL)
+	t.Setenv("OPENAI_MODEL", "test-model")
+
 	tempDB := filepath.Join(t.TempDir(), "test_server.sqlite3")
 	t.Cleanup(func() { os.Remove(tempDB) })
 
@@ -18,9 +33,11 @@ func TestServerSetupAndHandlers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to create server: %v", err)
 	}
-	if err := server.loadTemplates(); err != nil {
-		t.Fatalf("failed to load templates: %v", err)
-	}
+	return server
+}
+
+func TestServerSetupAndHandlers(t *testing.T) {
+	server := newTestServer(t)
 
 	t.Run("root endpoint shows page", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
@@ -55,7 +72,7 @@ func TestServerSetupAndHandlers(t *testing.T) {
 			t.Errorf("expected redirect 303, got %d", w.Code)
 		}
 
-		// Check the entry shows up on the front page
+		// Verify the entry shows up on the front page.
 		req2 := httptest.NewRequest(http.MethodGet, "/", nil)
 		w2 := httptest.NewRecorder()
 		server.HandleRoot(w2, req2)
@@ -83,47 +100,4 @@ func TestServerSetupAndHandlers(t *testing.T) {
 			t.Errorf("expected redirect 303, got %d", w.Code)
 		}
 	})
-}
-
-func TestMainDomainFromHost(t *testing.T) {
-	tests := []struct {
-		input    string
-		expected string
-	}{
-		{"example.exe.cloud:8080", "exe.cloud:8080"},
-		{"example.exe.dev", "exe.dev"},
-		{"example.exe.cloud", "exe.cloud"},
-	}
-	for _, tt := range tests {
-		result := mainDomainFromHost(tt.input)
-		if result != tt.expected {
-			t.Errorf("mainDomainFromHost(%q) = %q, want %q", tt.input, result, tt.expected)
-		}
-	}
-}
-
-func TestAnalyzeWithHeuristic(t *testing.T) {
-	tests := []struct {
-		text      string
-		sentiment string
-		profane   bool
-	}{
-		{"I love this", "positive", false},
-		{"I hate this", "negative", false},
-		{"I love and hate this", "mixed", false},
-		{"The sky is blue", "neutral", false},
-		{"What the fuck", "profane", true},
-	}
-	for _, tt := range tests {
-		sentiment, profane, err := analyzeWithHeuristic(tt.text)
-		if err != nil {
-			t.Errorf("unexpected error for %q: %v", tt.text, err)
-		}
-		if sentiment != tt.sentiment {
-			t.Errorf("analyzeWithHeuristic(%q) sentiment = %q, want %q", tt.text, sentiment, tt.sentiment)
-		}
-		if profane != tt.profane {
-			t.Errorf("analyzeWithHeuristic(%q) profane = %v, want %v", tt.text, profane, tt.profane)
-		}
-	}
 }

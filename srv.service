@@ -1,17 +1,16 @@
 [Unit]
-Description=Sentimatic web server
+Description=Sentimatic Web Server
+After=network.target
 
 [Service]
 Type=simple
 User=exedev
 Group=exedev
-WorkingDirectory=/home/exedev
-ExecStart=/home/exedev/srv
+WorkingDirectory=/home/exedev/sentimatic
+EnvironmentFile=-/home/exedev/.env
+ExecStart=/home/exedev/sentimatic/srv -listen :8080
 Restart=always
 RestartSec=5
-Environment=HOME=/home/exedev
-Environment=USER=exedev
-EnvironmentFile=-/home/exedev/.env
 StandardOutput=journal
 StandardError=journal
 

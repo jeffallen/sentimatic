@@ -159,4 +159,3 @@ func AnalyzeSentiment(ctx context.Context, text, apiURL, apiKey, model, langCode
 	}
 	return AnalysisResult{Sentiment: sentiment, IsProfane: isProfane, APIRequest: debugReq, APIResponse: debugResp}, nil
 }
-

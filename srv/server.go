@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"html/template"
 	"log/slog"
+	"math/rand"
 	"net/http"
 	"os"
 	"strings"
@@ -105,6 +106,13 @@ func (s *Server) HandleRoot(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/" {
 		http.NotFound(w, r)
 		return
+	}
+
+	// MISFEATURE (intentional, for a student exercise): roughly 1 in 10
+	// front-page requests incur ~50ms of added latency. This is meant to be
+	// discovered via black-box latency measurements, not code inspection.
+	if rand.Intn(10) == 0 {
+		time.Sleep(50 * time.Millisecond)
 	}
 
 	l := getLang(langFromRequest(r))

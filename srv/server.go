@@ -46,10 +46,10 @@ type entryView struct {
 }
 
 type pageData struct {
-	Hostname string
-	Entries  []entryView
-	Error    string
-	Lang     Lang
+	Hostname  string
+	Entries   []entryView
+	Error     string
+	Lang      Lang
 	OtherLang string
 }
 
@@ -293,4 +293,3 @@ func (s *Server) Serve(addr string) error {
 	slog.Info("starting server", "addr", addr)
 	return http.ListenAndServe(addr, mux)
 }
-

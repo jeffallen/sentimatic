@@ -27,6 +27,62 @@
   --shadow-md: 0 4px 12px rgba(0,0,0,0.07);
 }
 
+/* Dark theme palette. Applied when the user's OS prefers dark and no
+   explicit choice has been made, or when [data-theme="dark"] is set. */
+:root[data-theme="dark"] {
+  --bg: #16131f;
+  --surface: #211d2e;
+  --surface2: #2a2540;
+  --border: #3a3450;
+  --text: #ece9fb;
+  --text-muted: #a79dc4;
+  --accent: #9b8dff;
+  --accent-light: #2c2650;
+  --accent-glow: rgba(155, 141, 255, 0.28);
+  --positive: #4ade80;
+  --positive-bg: #14331f;
+  --negative: #f87171;
+  --negative-bg: #3a1717;
+  --neutral: #c4b5fd;
+  --neutral-bg: #2c2450;
+  --mixed: #facc15;
+  --mixed-bg: #382f0c;
+  --profane: #f472b6;
+  --profane-bg: #3a1329;
+  --error-bg: #3a1717;
+  --error-text: #fca5a5;
+  --shadow-sm: 0 1px 3px rgba(0,0,0,0.4);
+  --shadow-md: 0 4px 12px rgba(0,0,0,0.5);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #16131f;
+    --surface: #211d2e;
+    --surface2: #2a2540;
+    --border: #3a3450;
+    --text: #ece9fb;
+    --text-muted: #a79dc4;
+    --accent: #9b8dff;
+    --accent-light: #2c2650;
+    --accent-glow: rgba(155, 141, 255, 0.28);
+    --positive: #4ade80;
+    --positive-bg: #14331f;
+    --negative: #f87171;
+    --negative-bg: #3a1717;
+    --neutral: #c4b5fd;
+    --neutral-bg: #2c2450;
+    --mixed: #facc15;
+    --mixed-bg: #382f0c;
+    --profane: #f472b6;
+    --profane-bg: #3a1329;
+    --error-bg: #3a1717;
+    --error-text: #fca5a5;
+    --shadow-sm: 0 1px 3px rgba(0,0,0,0.4);
+    --shadow-md: 0 4px 12px rgba(0,0,0,0.5);
+  }
+}
+
 body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   background: var(--bg);
@@ -84,6 +140,47 @@ h1 {
 .lang-toggle:hover {
   background: var(--accent-light);
   border-color: var(--accent);
+}
+
+/* Theme toggle */
+.theme-toggle {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--accent);
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  transition: background 0.2s, border-color 0.2s, transform 0.15s;
+}
+.theme-toggle:hover {
+  background: var(--accent-light);
+  border-color: var(--accent);
+}
+.theme-toggle:active {
+  transform: scale(0.92);
+}
+.theme-toggle svg {
+  width: 1.15rem;
+  height: 1.15rem;
+  display: block;
+}
+/* Show sun in dark mode (to switch to light), moon in light mode. */
+.theme-toggle .icon-sun { display: none; }
+.theme-toggle .icon-moon { display: block; }
+:root[data-theme="dark"] .theme-toggle .icon-sun { display: block; }
+:root[data-theme="dark"] .theme-toggle .icon-moon { display: none; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .theme-toggle .icon-sun { display: block; }
+  :root:not([data-theme="light"]) .theme-toggle .icon-moon { display: none; }
 }
 
 /* Form */

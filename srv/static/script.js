@@ -2,6 +2,32 @@ document.addEventListener('DOMContentLoaded', () => {
   const ta = document.querySelector('textarea');
   if (ta) ta.focus();
 
+  // Light/dark theme toggle. Defaults to the OS theme; an explicit choice is
+  // stored in localStorage and applied via the data-theme attribute.
+  const themeToggle = document.getElementById('themeToggle');
+  if (themeToggle) {
+    const root = document.documentElement;
+    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)');
+    const effectiveTheme = () => {
+      const set = root.getAttribute('data-theme');
+      if (set === 'dark' || set === 'light') return set;
+      return prefersDark.matches ? 'dark' : 'light';
+    };
+    themeToggle.addEventListener('click', () => {
+      const next = effectiveTheme() === 'dark' ? 'light' : 'dark';
+      root.setAttribute('data-theme', next);
+      try { localStorage.setItem('theme', next); } catch (e) {}
+    });
+    // If the user hasn't chosen explicitly, follow OS changes live.
+    prefersDark.addEventListener('change', () => {
+      let stored = null;
+      try { stored = localStorage.getItem('theme'); } catch (e) {}
+      if (stored !== 'dark' && stored !== 'light') {
+        root.removeAttribute('data-theme');
+      }
+    });
+  }
+
   // Cmd/Ctrl+Enter to submit
   const form = document.querySelector('.analyze-form');
   if (ta && form) {

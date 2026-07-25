@@ -363,6 +363,19 @@ button[type="submit"]:active {
   max-height: 30vh;
 }
 
+/* Footer */
+.site-footer {
+  margin-top: 3rem;
+  text-align: center;
+}
+.site-footer .hostname {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  opacity: 0.6;
+  letter-spacing: 0.03em;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
 /* Responsive */
 @media (max-width: 480px) {
   main { padding: 2rem 1rem; }

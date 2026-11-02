@@ -33,13 +33,9 @@ Use the provided OpenAI API key. The server listens on port 8000.
 ### Required environment variables
 
 | Variable | Default | Description |
-
 |---|---|---|
-
 | `OPENAI_API_KEY` | *KEY* | API key for the inference endpoint |
-
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | Base URL of the OpenAI-compatible API |
-
 | `OPENAI_MODEL` | `gpt-4o-mini` | Model name to use |
 
 The app is then available at <http://localhost:port>.
@@ -75,13 +71,9 @@ Utiliser la clé API OpenAI fournie. Le serveur écoute sur le port 8000.
 ### Variables d'environnement obligatoires
 
 | Variable | Valeur | Description |
-
 |---|---|---|
-
 | `OPENAI_API_KEY` | *KEY* | Clé d'API pour le point de terminaison d'inférence |
-
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | URL de base de l'API compatible OpenAI |
-
 | `OPENAI_MODEL` | `gpt-4o-mini` | Nom du modèle à utiliser |
 
 L'application est ensuite accessible à l'adresse <http://localhost:port>.

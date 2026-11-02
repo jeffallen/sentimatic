@@ -7,73 +7,81 @@
 ## 🇬🇧 English
 
 Sentimatic is distributed as a container image on the private registry
+
 `containers.ict-challenger-2026.ch`.
 
 ### 1. Log in to the private registry
 
 ```bash
+
 docker login containers.ict-challenger-2026.ch -u containers -p 4you
+
 ```
 
-### 2. Pull the image
+Password to use : `4you`
 
-Two tags are available:
+### 2. Pull the docker image
 
-- `v1` — baseline release
-- `v2` — latest release (adds a light/dark theme toggle)
+Download the image:
 
-```bash
-docker pull containers.ict-challenger-2026.ch/sentimatic:v2
-```
+`containers.ict-challenger-2026.ch/sentimatic:v1`
 
 ### 3. Run the container
 
-An OpenAI-compatible API key is required. The server listens on port 8000.
+Use the provided OpenAI API key. The server listens on port 8000.
 
-```bash
-docker run -d --name sentimatic -p 8000:8000 \
-  -e OPENAI_API_KEY=sk-... \
-  containers.ict-challenger-2026.ch/sentimatic:v2
-```
+### Required environment variables
 
-Optional environment variables: `OPENAI_BASE_URL`, `OPENAI_MODEL`.
+| Variable | Default | Description |
 
-The app is then available at <http://localhost:8000>.
+|---|---|---|
+
+| `OPENAI_API_KEY` | *KEY* | API key for the inference endpoint |
+
+| `OPENAI_BASE_URL` | `https://api.openai.com/v1` | Base URL of the OpenAI-compatible API |
+
+| `OPENAI_MODEL` | `gpt-4o-mini` | Model name to use |
+
+The app is then available at <http://localhost:port>.
 
 ---
 
 ## 🇫🇷 Français
 
 Sentimatic est distribué sous forme d'image de conteneur sur le registre privé
+
 `containers.ict-challenger-2026.ch`.
 
 ### 1. Se connecter au registre privé
 
 ```bash
+
 docker login containers.ict-challenger-2026.ch -u containers -p 4you
+
 ```
 
-### 2. Télécharger l'image
+Mot de passe à utiliser : `4you`
 
-Deux étiquettes sont disponibles :
+### 2. Télécharger l'image docker
 
-- `v1` — version de base
-- `v2` — dernière version (ajoute un sélecteur de thème clair/sombre)
+Télécharger l'image :
 
-```bash
-docker pull containers.ict-challenger-2026.ch/sentimatic:v2
-```
+`containers.ict-challenger-2026.ch/sentimatic:v1`
 
 ### 3. Lancer le conteneur
 
-Une clé d'API compatible OpenAI est requise. Le serveur écoute sur le port 8000.
+Utiliser la clé API OpenAI fournie. Le serveur écoute sur le port 8000.
 
-```bash
-docker run -d --name sentimatic -p 8000:8000 \
-  -e OPENAI_API_KEY=sk-... \
-  containers.ict-challenger-2026.ch/sentimatic:v2
-```
+### Variables d'environnement obligatoires
 
-Variables d'environnement facultatives : `OPENAI_BASE_URL`, `OPENAI_MODEL`.
+| Variable | Valeur | Description |
 
-L'application est ensuite accessible à l'adresse <http://localhost:8000>.
+|---|---|---|
+
+| `OPENAI_API_KEY` | *KEY* | Clé d'API pour le point de terminaison d'inférence |
+
+| `OPENAI_BASE_URL` | `https://api.openai.com/v1` | URL de base de l'API compatible OpenAI |
+
+| `OPENAI_MODEL` | `gpt-4o-mini` | Nom du modèle à utiliser |
+
+L'application est ensuite accessible à l'adresse <http://localhost:port>.
